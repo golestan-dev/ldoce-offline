@@ -67,6 +67,13 @@ cmd_zim() {
     echo "==> Removing any stray partial-write leftovers..."
     find "$SOURCE_DIR" -name '*.tmp-*' -delete
 
+    # Pages scraped before the table-of-contents feature existed don't have the
+    # extra headings Kiwix needs for its Ctrl+M panel. This pass is offline and
+    # skips pages that already have them, so it's quick on re-runs.
+    require_tool python3 python3
+    ensure_venv
+    python3 main.py --add-toc
+
     echo "==> Building the 48x48 icon..."
     if [ -f "$SOURCE_DIR/media/logo.svg" ]; then
         convert -background none -resize 48x48 "$SOURCE_DIR/media/logo.svg" "$ICON_PNG"
