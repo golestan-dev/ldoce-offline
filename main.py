@@ -198,6 +198,9 @@ def clean_html(soup):
         'script', 'noscript', 'form.search_form', '.header_version',
         '.footer', '.right_col', '.column-left', '#stickyslot_placeholder',
         '[id^="ad_"]', '.share_panel', '.browse_panel',
+        # The site's cookie-consent ("Consent Management") button. Its script is
+        # stripped anyway, so offline it's a dead button stuck to the page corner.
+        '[id^="didomi"]',
         # '.right_col' only removes the sidebar's *contents* -- its parent
         # '.responsive_cell2' wrapper is otherwise left behind as an empty
         # shell that still reserves ~33% of the flex row's width, which is
@@ -757,16 +760,34 @@ async def main():
     print("\nScraping completely finished!")
 
 
-def _add_toc_to_file(path):
-    """Returns True if the file was changed. Runs in a worker process."""
+# Leftovers from the live site that older scrapes kept, and that the
+# post-processing pass below removes from pages already on disk.
+LEFTOVER_SELECTORS = ['[id^="didomi"]']
+LEFTOVER_MARKERS = ['didomi']   # cheap text check: is any leftover possibly in this file?
+
+
+def _postprocess_file(path):
+    """Brings one already-scraped page up to date: removes site leftovers and adds
+    the TOC headings. Returns True if the file was changed. Runs in a worker process."""
     with open(path, "r", encoding="utf-8") as f:
         html = f.read()
-    if TOC_STYLE_ID in html:
+    needs_toc = TOC_STYLE_ID not in html and "/topics/" not in path.replace(os.sep, "/")
+    needs_cleanup = any(m in html for m in LEFTOVER_MARKERS)
+    if not needs_toc and not needs_cleanup:
         return False  # already done -- cheap check, no parsing
+
     soup = BeautifulSoup(html, "lxml")
-    add_toc_headings(soup)
-    if not soup.find("style", id=TOC_STYLE_ID):
-        return False  # nothing to add (e.g. not a normal entry page)
+    changed = False
+    for selector in LEFTOVER_SELECTORS:
+        for tag in soup.select(selector):
+            tag.decompose()
+            changed = True
+    if needs_toc:
+        add_toc_headings(soup)
+        changed = changed or soup.find("style", id=TOC_STYLE_ID) is not None
+    if not changed:
+        return False
+
     tmp_path = f"{path}.tmp-{os.getpid()}-{uuid.uuid4().hex[:8]}"
     with open(tmp_path, "w", encoding="utf-8") as f:
         f.write(stringify_and_format(soup))
@@ -774,27 +795,29 @@ def _add_toc_to_file(path):
     return True
 
 
-def add_toc_to_existing_pages():
-    """Adds TOC headings to pages scraped before this feature existed. Offline,
-    idempotent, and fast on re-runs (already-updated files are skipped unparsed)."""
+def postprocess_existing_pages():
+    """Updates pages scraped by older versions of this script: adds TOC headings and
+    removes the consent button. Offline, idempotent, and fast on re-runs
+    (up-to-date files are skipped without parsing)."""
     from concurrent.futures import ProcessPoolExecutor
 
-    folder = DIRS["html"]
-    paths = [os.path.join(folder, n) for n in os.listdir(folder)
-             if n.endswith(".html") and ".tmp-" not in n]
-    print(f"Adding table-of-contents headings to {len(paths)} pages in {folder} ...")
+    paths = []
+    for folder in (DIRS["html"], DIRS["topics"]):
+        paths += [os.path.join(folder, n) for n in os.listdir(folder)
+                  if n.endswith(".html") and ".tmp-" not in n]
+    print(f"Updating {len(paths)} already-scraped pages (TOC headings, leftover cleanup) ...")
     changed = 0
     with ProcessPoolExecutor() as pool:
-        for i, did_change in enumerate(pool.map(_add_toc_to_file, paths, chunksize=64), 1):
+        for i, did_change in enumerate(pool.map(_postprocess_file, paths, chunksize=64), 1):
             changed += did_change
             if i % 5000 == 0:
                 print(f"  {i}/{len(paths)} checked, {changed} updated")
-    print(f"Done: {changed} pages updated, {len(paths) - changed} already up to date or skipped.")
+    print(f"Done: {changed} pages updated, {len(paths) - changed} already up to date.")
 
 
 if __name__ == "__main__":
     import sys
-    if "--add-toc" in sys.argv:
-        add_toc_to_existing_pages()
+    if "--postprocess" in sys.argv or "--add-toc" in sys.argv:   # --add-toc: old name
+        postprocess_existing_pages()
     else:
         asyncio.run(main())

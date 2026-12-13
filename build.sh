@@ -67,12 +67,12 @@ cmd_zim() {
     echo "==> Removing any stray partial-write leftovers..."
     find "$SOURCE_DIR" -name '*.tmp-*' -delete
 
-    # Pages scraped before the table-of-contents feature existed don't have the
-    # extra headings Kiwix needs for its Ctrl+M panel. This pass is offline and
-    # skips pages that already have them, so it's quick on re-runs.
+    # Bring pages scraped by older versions of main.py up to date (Kiwix Ctrl+M
+    # headings, no consent button). Offline, and skips pages that are already
+    # done, so it's quick on re-runs.
     require_tool python3 python3
     ensure_venv
-    python3 main.py --add-toc
+    python3 main.py --postprocess
 
     echo "==> Building the 48x48 icon..."
     if [ -f "$SOURCE_DIR/media/logo.svg" ]; then

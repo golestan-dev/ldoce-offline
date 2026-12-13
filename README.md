@@ -74,6 +74,30 @@ Python dependencies (`httpx`, `beautifulsoup4`, `lxml`, `aiofiles`) are listed i
 3. `./build.sh zim` — builds `dist/ldoce.zim`.
 4. Open `dist/ldoce.zim` in [Kiwix](https://www.kiwix.org/en/).
 
+### Table of contents in Kiwix (Ctrl+M)
+
+Each entry page gets extra headings so Kiwix-desktop's table of contents can
+jump straight to each dictionary and each part of speech, e.g.:
+
+```
+1 Dictionary of Contemporary English
+  1.1 verb
+  1.2 noun
+2 Business Dictionary
+  2.1 verb
+  2.2 noun
+```
+
+The page looks the same: the dictionary heading is the existing
+"From Longman ..." line, and the verb/noun headings are invisible jump
+targets. The headword itself is left out of the list (you already know which
+page you're on): it's still shown as the page title, but drawn by CSS, so
+Kiwix doesn't count it as a heading. New pages get them while scraping; pages scraped earlier are upgraded
+automatically by `./build.sh zim` (or by hand with `python3 main.py --postprocess`).
+This is offline and skips pages that are already done. The same pass also
+removes the site's cookie-consent ("Consent Management") button, which does
+nothing offline.
+
 You can also open `source/index.html` directly (e.g. via
 `python3 -m http.server --directory source`) to browse the scraped site
 without building a ZIM first.
