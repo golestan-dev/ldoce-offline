@@ -90,9 +90,9 @@ jump straight to each dictionary and each part of speech, e.g.:
 
 The page looks the same: the dictionary heading is the existing
 "From Longman ..." line, and the verb/noun headings are invisible jump
-targets. The headword itself is left out of the list (you already know which
-page you're on): it's still shown as the page title, but drawn by CSS, so
-Kiwix doesn't count it as a heading. New pages get them while scraping; pages scraped earlier are upgraded
+targets. The big page title is removed: it repeated the headword shown at
+the start of each entry (and in the Kiwix tab), and kept the list from
+starting at the dictionaries. New pages get them while scraping; pages scraped earlier are upgraded
 automatically by `./build.sh zim` (or by hand with `python3 main.py --postprocess`).
 This is offline and skips pages that are already done. The same pass also
 removes the site's cookie-consent ("Consent Management") button, which does

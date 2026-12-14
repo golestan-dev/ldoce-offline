@@ -97,16 +97,13 @@ def compute_clean_title(soup):
 #     1.2 noun
 #   2 Business Dictionary
 #     ...
-# The page's own <h1> headword ("guarantee") would otherwise sit on top as "1.",
-# which is pointless since you know which page you're on. Kiwix skips headings
-# with no text, so the h1 keeps its tag (and all of the site's h1 styling) but its
-# word moves into a data attribute that CSS draws back on screen.
-# None of this changes how the page looks.
+# The page's big <h1> title ("guarantee") is removed: it would sit on top of the
+# list as "1.", which is pointless since you know which page you're on, and it
+# only repeats the headword shown at the start of every entry (and in the tab).
+# Apart from that title, none of this changes how the page looks.
 TOC_MARKER_CLASS = "ldoce-toc"
-TOC_STYLE_ID = "ldoce-toc-style-v2"   # bump when the TOC markup changes, so old pages get redone
+TOC_STYLE_ID = "ldoce-toc-style-v3"   # bump when the TOC markup changes, so old pages get redone
 TOC_CSS = (
-    # h1: shows its word from data-word, but has no text of its own for Kiwix to list.
-    "h1[data-word]::before{content:attr(data-word);}"
     # h2: sits inside the existing "From Longman ..." line and inherits its look.
     f"h2.{TOC_MARKER_CLASS}{{display:inline;font:inherit;color:inherit;margin:0;padding:0;border:0;}}"
     # h3: an invisible, zero-height jump target at the top of each entry.
@@ -178,10 +175,10 @@ def add_toc_headings(soup):
     if not has_headings:
         return soup  # not a normal entry page (e.g. a topic page): leave it alone
 
-    # Take the headword out of the TOC (see the comment above TOC_CSS).
-    if h1 and page_word and not h1.has_attr("data-word"):
-        h1["data-word"] = page_word
-        h1.clear()
+    # Drop the big page title (see the comment above TOC_CSS). This also removes
+    # the empty CSS-drawn title that the previous version of this script left.
+    for title in soup.find_all("h1", class_="pagetitle"):
+        title.decompose()
 
     if soup.head and not soup.head.find("style", id=TOC_STYLE_ID):
         for old in soup.head.find_all("style", id=re.compile(r"^ldoce-toc-style")):
