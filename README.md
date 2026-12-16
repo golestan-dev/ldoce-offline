@@ -19,62 +19,112 @@ publish, sell, or otherwise share the generated `.zim` file or the scraped
 tool, you're responsible for complying with ldoceonline.com's Terms of Use
 and applicable copyright law in your jurisdiction. Use at your own risk.
 
-## Layout
-
-```
-main.py       the scraper
-build.sh      ./build.sh source   ->  sets up .venv/, installs deps, fills in source/
-              ./build.sh zim      ->  packages source/ into dist/ldoce.zim
-requirements.txt  Python dependencies (installed into .venv/ by build.sh)
-.venv/        virtual environment, created by build.sh (git-ignored)
-wordlist.txt  one headword per line -- the crawl's starting point
-source/       scraped output (git-ignored -- see below)
-state/        crawl_state.db, the resume/bookkeeping database (git-ignored)
-dist/         build artifacts: the 48x48 icon and the final .zim (git-ignored)
-```
-
-`source/`, `state/`, and `dist/` each carry their own `.gitignore` containing
-just:
-
-```
-*
-!.gitignore
-```
-
-That ignores every file in the folder *except* the `.gitignore` itself, which
-is what keeps the folder (and the fact that it exists) tracked in git without
-ever letting the multi-gigabyte scraped output, the resume database, or the
-built `.zim` into git history.
-
-Why three separate folders instead of one `*` rule at the repo root:
-`source/` is exactly what `zimwriterfs` packages into the ZIM, so it has to
-stay free of anything that isn't real dictionary content — that's also why
-`state/crawl_state.db` (the resume bookkeeping) lives outside of `source/`
-rather than alongside it.
-
 ## Requirements
 
-- Python 3.10+
-- [`zim-tools`](https://github.com/openzim/zim-tools) (for `zimwriterfs`)
-- ImageMagick (for `convert`)
-- `rsync`
+- Python 3.11+ (required by `libzim`)
+- `make`
 
-Python dependencies (`httpx`, `beautifulsoup4`, `lxml`, `aiofiles`) are listed in
-`requirements.txt` and installed automatically by `build.sh` into a local `.venv/`
--- you don't need to set that up by hand.
+Everything else, including the ZIM writer
+([`libzim`](https://pypi.org/project/libzim/), openZIM's official library), is a
+Python package listed in `requirements.txt`.
 
 ## Usage
 
 1. Put one headword per line in `wordlist.txt`.
-2. `./build.sh source` — creates/updates `.venv/`, installs `requirements.txt`,
-   then scrapes the site into `source/`. Safe to stop (Ctrl+C) and re-run any
-   time; it picks up where it left off and only retries pages/assets that
-   didn't finish cleanly last time. Also safe to re-run just to pick up new
-   dependency versions after editing `requirements.txt`.
-3. `./build.sh zim` — builds `dist/ldoce.zim`.
-4. Open `dist/ldoce.zim` in [Kiwix](https://www.kiwix.org/en/).
+2. Scrape the site into `source/`:
 
-### Table of contents in Kiwix (Ctrl+M)
+   ```bash
+   make scrape
+   ```
+
+   The first run creates a virtual environment in `.venv/` and installs the
+   dependencies (again whenever `requirements.txt` changes). The scrape is
+   safe to stop (Ctrl+C) and re-run any time: it picks up where it left off
+   and only retries pages and files that didn't finish cleanly last time.
+3. Build the ZIM:
+
+   ```bash
+   make zim
+   ```
+
+   This writes `dist/ldoceonline.com_en_all_YYYY-MM.zim` (named after the
+   [openZIM naming convention](https://wiki.openzim.org/wiki/Content_team/ZIM_Naming_Convention)).
+   Building again in the same month replaces that month's file.
+4. Optionally, check the result with `make check`, then open the `.zim` in
+   [Kiwix](https://www.kiwix.org/en/).
+
+### All recipes
+
+Run `make` on its own to print this list:
+
+| Recipe             | What it does                                                          |
+|--------------------|-----------------------------------------------------------------------|
+| `make scrape`      | Crawl ldoceonline.com into `source/` (resumable)                      |
+| `make zim`         | Update old pages (`postprocess`), then build the ZIM into `dist/`     |
+| `make all`         | `scrape`, then `zim`                                                  |
+| `make postprocess` | Only bring pages scraped by older versions up to date (offline)       |
+| `make check`       | Verify the newest ZIM (or `make check ZIM=path/to/file.zim`)          |
+| `make status`      | Show crawl progress, folder sizes and built ZIMs (changes nothing)    |
+| `make serve`       | Browse `source/` at <http://localhost:8000> without Kiwix             |
+| `make setup`       | Create `.venv/` and install dependencies (the others do this anyway)  |
+| `make clean`       | Delete temp files from interrupted runs and Python caches             |
+| `make clean-zim`   | Delete the built ZIMs in `dist/`                                      |
+| `make distclean`   | `clean` + `clean-zim`, and delete `.venv/`                            |
+
+No recipe ever deletes the scrape (`source/` and `state/`): it can take days
+to rebuild. To start over from nothing, delete those two folders yourself.
+
+### Without make
+
+Every step is a plain script, so you can also run them directly once the
+virtual environment is set up:
+
+```bash
+python3 -m venv .venv
+source .venv/bin/activate          # Windows: .venv\Scripts\activate
+pip install -r requirements.txt
+
+python scripts/scrape.py
+python scripts/postprocess.py      # `make zim` runs this before building
+python scripts/build_zim.py
+python scripts/check_zim.py
+python scripts/status.py
+```
+
+## Layout
+
+```
+Makefile              the recipes (run `make` to list them)
+scripts/              one runnable script per step
+  scrape.py           crawls the site into source/
+  postprocess.py      brings already-scraped pages up to date
+  build_zim.py        packages source/ into the .zim
+  check_zim.py        verifies a built .zim
+  status.py           shows crawl progress and sizes
+  lib/                code shared by the scripts (not run directly)
+    config.py         paths, crawl settings, ZIM metadata
+    cleaning.py       turns a live page into a clean offline page
+    toc.py            headings for Kiwix's table of contents (Ctrl+M)
+    state.py          the crawl's resume database
+    fsutil.py         crash-safe file writes
+assets/icon48.png     the ZIM's 48x48 icon (committed)
+wordlist.txt          one headword per line -- the crawl's starting point
+requirements.txt      Python dependencies
+source/               the scraped site, exactly what goes into the ZIM (git-ignored)
+state/                crawl_state.db, the resume database (git-ignored)
+dist/                 the built .zim files (git-ignored)
+```
+
+`source/`, `state/`, `dist/` and `.venv/` are created when needed and ignored
+by the repository's `.gitignore`, so the multi-gigabyte scraped output, the
+resume database and the built `.zim` never end up in git history.
+
+`state/` is kept apart from `source/` so that `source/` holds nothing but the
+site. If you scraped with an older version of this project, the database is
+still in `source/crawl_state.db`; the next `make scrape` moves it to `state/`
+automatically. The ZIM builder never packs it either way.
+
+## Table of contents in Kiwix (Ctrl+M)
 
 Each entry page gets extra headings so Kiwix-desktop's table of contents can
 jump straight to each dictionary and each part of speech, e.g.:
@@ -92,12 +142,11 @@ The page looks the same: the dictionary heading is the existing
 "From Longman ..." line, and the verb/noun headings are invisible jump
 targets. The big page title is removed: it repeated the headword shown at
 the start of each entry (and in the Kiwix tab), and kept the list from
-starting at the dictionaries. New pages get them while scraping; pages scraped earlier are upgraded
-automatically by `./build.sh zim` (or by hand with `python3 main.py --postprocess`).
-This is offline and skips pages that are already done. The same pass also
-removes the site's cookie-consent ("Consent Management") button, which does
-nothing offline.
+starting at the dictionaries. The site's cookie-consent ("Consent
+Management") button, which does nothing offline, is removed too.
 
-You can also open `source/index.html` directly (e.g. via
-`python3 -m http.server --directory source`) to browse the scraped site
-without building a ZIM first.
+New pages get all this while scraping. Pages scraped by an older version are
+updated automatically when you run `make zim` (or on their own with
+`make postprocess`). This runs offline and skips pages
+that are already up to date.
+
